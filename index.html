@@ -1065,16 +1065,16 @@ function listen(){
       </div>
     </div></div>`;
   const lk="l"+S.i;
-  tool(`<span class="msg">解答時間が終わると自動で次の問題に進みます。前の問題には戻れません。</span><div class="grp"><button class="btn flag uns" id="lmk" aria-pressed="${S.mk[lk]==="uns"}">？ 自信なし</button><button class="btn primary" id="nx" disabled>次へ</button></div>`);
+  tool(`<span class="msg">答えを選ぶと「次へ」で進めます（選ばなくても、解答時間が終わると自動で進みます）。前の問題には戻れません。</span><div class="grp"><button class="btn flag uns" id="lmk" aria-pressed="${S.mk[lk]==="uns"}">？ 自信なし</button><button class="btn primary" id="nx" ${S.la[S.i]!=null?"":"disabled"}>次へ</button></div>`);
   $("#lmk").onclick=()=>{setMk(lk,"uns");$("#lmk").setAttribute("aria-pressed",S.mk[lk]==="uns")};
-  main.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{S.la[S.i]=+b.dataset.k;saveProgress();main.querySelectorAll(".opt").forEach(x=>x.setAttribute("aria-checked",x===b))});
+  main.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{S.la[S.i]=+b.dataset.k;saveProgress();main.querySelectorAll(".opt").forEach(x=>x.setAttribute("aria-checked",x===b));$("#nx").disabled=false});
   $("#nx").onclick=next;
   const ic=$("#ic"),lb=$("#lbl"),bmi=$("#bmi");let last="";
   setTimeout(()=>{if(run!==S.run)return;play(it.f,{onEnd:next,onErr:errFn,onTime:t=>{
     if(run!==S.run)return;
     const pre=it.pre&&t>=it.pre[0]&&t<it.pre[1];const ans=t>=it.a0&&t<it.a1;
     const mode=ans?"ans":pre?"pre":"play";
-    if(mode!==last){last=mode;ic.classList.toggle("on",mode==="play");lb.textContent=mode==="ans"?"解答してください":mode==="pre"?"状況と質問を読んでください":"放送中";$("#nx").disabled=mode!=="ans"}
+    if(mode!==last){last=mode;ic.classList.toggle("on",mode==="play");lb.textContent=mode==="ans"?"解答してください":mode==="pre"?"状況と質問を読んでください":"放送中";$("#nx").disabled=mode!=="ans"&&S.la[S.i]==null}
     if(ans){head(Math.ceil(it.a1-t),"解答時間");bmi.style.width=((t-it.a0)/(it.a1-it.a0)*100)+"%"}
     else if(pre){head(Math.ceil(it.pre[1]-t),"読む時間");bmi.style.width=((t-it.pre[0])/(it.pre[1]-it.pre[0])*100)+"%"}
     else{const st=it.pre&&t>=it.pre[1]?it.pre[1]:0;bmi.style.width=((t-st)/(it.a0-st)*100)+"%";head(null)}
