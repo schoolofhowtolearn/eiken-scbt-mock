@@ -129,6 +129,7 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu
 .opts.inline{flex-direction:row;flex-wrap:wrap}
 .opts.inline .opt{width:auto;flex:1 1 110px}
 .blank{font-family:var(--en);font-weight:700;border-bottom:1.5px solid var(--ink);padding:0 6px}
+.nbox{display:inline-block;min-width:3.6em;height:1.5em;border:1.5px solid var(--ink);margin:0 3px;vertical-align:middle;font-size:10px;line-height:1;text-align:center;color:var(--muted);font-family:var(--jp,inherit);padding-top:1px}
 
 /* ---------- fixed toolbar ---------- */
 footer.tool{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--tool);color:var(--tool-ink);border-top:1px solid var(--line2);
@@ -342,7 +343,11 @@ svg.trend .hit{fill:transparent}svg.trend .pt:hover .dot{r:6}
 <script>
 /* ===================== 英検S-CBT 模擬試験（過去問・本番音源版） ===================== */
 let EX=window.EXAMS||null; // 埋め込みデータ（ローカル版）。公開版はフォルダから読み込む
-const ORDER=["3","p2","2","p1"];
+const ORDER=["5","4","3","p2","2","p1"];
+// 4級・5級はスピーキング（別日程の録音形式）とライティングがないので、リスニングとリーディングだけ
+const hasSp=g=>!!(g||G()).speak,hasWr=g=>!!((g||G()).write||[]).length,full4=g=>hasSp(g)&&hasWr(g);
+const scopesFor=g=>SCOPES.filter(([k])=>(k!=="speak"||hasSp(g))&&(k!=="write"||hasWr(g))).map(([k,l,d])=>k==="all"&&!full4(g)?[k,"リスニング＋リーディング","本番と同じ流れ"]:[k,l,d]);
+const scopeName=k=>k==="all"?(full4()?"4技能":"2技能"):(SCOPES.find(x=>x[0]===k)||[0,""])[1];
 const LQ=()=>G().listen.filter(x=>x.kind!=="pas");
 const SECS_ALL=[["speak","スピーキング"],["listen","リスニング"],["rw","リーディング・ライティング"]];
 const SCOPES=[["all","4技能すべて","本番と同じ流れ"],["speak","スピーキングだけ","面接形式"],["listen","リスニングだけ","本番音源"],["read","リーディングだけ","時間を計って解く"],["write","ライティングだけ","キーボード入力"]];
@@ -354,11 +359,11 @@ const main=$("#main");
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const wcount=t=>t.trim().split(/\s+/).filter(Boolean).length;
 const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
-const inS=k=>S.scope==="all"||S.scope===k;
-const firstSec=()=>S.scope==="all"?"speak":(S.scope==="read"||S.scope==="write")?"rw":S.scope;
+const inS=k=>(S.scope==="all"||S.scope===k)&&(k!=="speak"||hasSp())&&(k!=="write"||hasWr());
+const firstSec=()=>S.scope==="all"?(hasSp()?"speak":"listen"):(S.scope==="read"||S.scope==="write")?"rw":S.scope;
 function secs(){
-  const all=[["speak","スピーキング"],["listen","リスニング"],["rw",S.scope==="read"?"リーディング":S.scope==="write"?"ライティング":"リーディング・ライティング"]];
-  if(S.scope==="all")return all;
+  const all=[["speak","スピーキング"],["listen","リスニング"],["rw",S.scope==="read"||!hasWr()?"リーディング":S.scope==="write"?"ライティング":"リーディング・ライティング"]];
+  if(S.scope==="all")return all.filter(x=>x[0]!=="speak"||hasSp());
   const k=S.scope==="read"||S.scope==="write"?"rw":S.scope;return all.filter(x=>x[0]===k);
 }
 const limitMin=()=>{const t=G().times;return S.scope==="read"?t.r:S.scope==="write"?t.w:t.rw};
@@ -584,7 +589,7 @@ function wireAudios(root){root.querySelectorAll(".myrec audio").forEach(a=>{if(a
 
 /* ===================== 結果の記録と合格ラインの比較 ===================== */
 // 合格基準スコア（CSE）と、英検協会が示す正答率の目安（2級以下は各技能6割程度、準1級は7割程度で多くが合格）
-const PASS={"3":{rate:.6,c1:[1103,1650],c2:[353,550]},p2:{rate:.6,c1:[1322,1800],c2:[406,600]},"2":{rate:.6,c1:[1520,1950],c2:[460,650]},p1:{rate:.7,c1:[1792,2250],c2:[512,750]}};
+const PASS={"5":{rate:.6,c1:[419,850],c2:[266,425]},"4":{rate:.6,c1:[622,1000],c2:[324,500]},"3":{rate:.6,c1:[1103,1650],c2:[353,550]},p2:{rate:.6,c1:[1322,1800],c2:[406,600]},"2":{rate:.6,c1:[1520,1950],c2:[460,650]},p1:{rate:.7,c1:[1792,2250],c2:[512,750]}};
 const SKL=[["L","リスニング","正答数"],["R","リーディング","正答数"],["W","ライティング","AI添削または自己評価"],["S","スピーキング","自己評価"]];
 const resDB=(fn,mode="readwrite")=>new Promise(res=>{try{const r=indexedDB.open("eiken-scbt-results",1);
   r.onupgradeneeded=()=>r.result.createObjectStore("results",{keyPath:"id"});
@@ -667,26 +672,27 @@ async function results(){
       ${trendSVG(pts,goal,l)}</div>`};
   const has=k=>rs.some(r=>r.sk[k]);
   const avgOf=k=>{const p=rs.filter(r=>r.sk[k]).slice(-3);return p.length?p.reduce((a,r)=>a+r.sk[k][0]/r.sk[k][1],0)/p.length:null};
-  const first=["R","L","W"].map(avgOf),firstDone=first.every(v=>v!=null),firstOk=firstDone&&first.every(v=>v>=goal),sp=avgOf("S");
+  const lowG=S.rg==="4"||S.rg==="5",fk=lowG?["R","L"]:["R","L","W"];
+  const first=fk.map(avgOf),firstDone=first.every(v=>v!=null),firstOk=firstDone&&first.every(v=>v>=goal),sp=avgOf("S");
   main.innerHTML=`<section class="panel stack">
     <div class="row"><h1>結果の記録と合格ライン</h1><button class="btn" id="hm3">トップに戻る</button></div>
     ${keys.length?`<div class="row" style="gap:14px;align-items:flex-end">
       <div class="stack" style="gap:4px"><span class="muted" style="font-size:13px">級</span><div class="seg">${keys.map(k=>`<button aria-pressed="${S.rg===k}" data-rg="${k}">${EX[exOf(k)[0]]?.label||k}</button>`).join("")}</div></div>
       <label class="f" style="min-width:180px">受験者<select id="rn"><option value="*">全員</option>${names.map(n=>`<option value="${esc(n)}"${S.rn===n?" selected":""}>${n?esc(n):"（名前なし）"}</option>`).join("")}</select></label></div>
     <div class="verdict">
-      <div><span>一次試験（リーディング・リスニング・ライティング）</span><b class="${firstOk?"ok":""}">${!firstDone?"3技能そろった記録がまだありません":firstOk?"合格圏（3技能とも目安以上）":"あと一歩（目安に届いていない技能があります）"}</b></div>
-      <div><span>二次試験（スピーキング・自己評価）</span><b class="${sp!=null&&sp>=goal?"ok":""}">${sp==null?"記録がまだありません":sp>=goal?"合格圏（目安以上）":"あと一歩"}</b></div>
+      <div><span>${lowG?"リーディング・リスニング":"一次試験（リーディング・リスニング・ライティング）"}</span><b class="${firstOk?"ok":""}">${!firstDone?`${fk.length}技能そろった記録がまだありません`:firstOk?`合格圏（${fk.length}技能とも目安以上）`:"あと一歩（目安に届いていない技能があります）"}</b></div>
+      ${lowG?"":`<div><span>二次試験（スピーキング・自己評価）</span><b class="${sp!=null&&sp>=goal?"ok":""}">${sp==null?"記録がまだありません":sp>=goal?"合格圏（目安以上）":"あと一歩"}</b></div>`}
       <div><span>比べている目安</span><b>各技能の正答率 ${pct(goal)}%</b></div>
     </div>
-    <div class="skgrid">${SKL.map(card).join("")}</div>
-    <p class="note">英検の合否はCSEスコアで判定されます（${lab}の合格基準：一次 ${P.c1[0]} / ${P.c1[1]}点、二次 ${P.c2[0]} / ${P.c2[1]}点）。CSEスコアは問題ごとの難しさを考慮して算出されるため、正答数からは換算できません。ここでは英検協会が示す「2級以下は各技能6割程度、準1級は7割程度の正答率の受験者の多くが合格」を目安に、直近3回の平均と比べています。ライティングはAI添削の点数（ない場合は自己評価）、スピーキングは自己評価（答えられた＝1、一部言えた＝0.5）から計算しています。</p>
+    <div class="skgrid">${SKL.filter(([k])=>!lowG||k==="L"||k==="R").map(card).join("")}</div>
+    <p class="note">英検の合否はCSEスコアで判定されます（${lab}の合格基準：${lowG?`リーディング・リスニング ${P.c1[0]} / ${P.c1[1]}点、スピーキング ${P.c2[0]} / ${P.c2[1]}点`:`一次 ${P.c1[0]} / ${P.c1[1]}点、二次 ${P.c2[0]} / ${P.c2[1]}点`}）。CSEスコアは問題ごとの難しさを考慮して算出されるため、正答数からは換算できません。ここでは英検協会が示す「2級以下は各技能6割程度、準1級は7割程度の正答率の受験者の多くが合格」を目安に、直近3回の平均と比べています。${lowG?"":"ライティングはAI添削の点数（ない場合は自己評価）、スピーキングは自己評価（答えられた＝1、一部言えた＝0.5）から計算しています。"}</p>
     ${bdHTML(rs,goal)}
     <details open><summary>これまでの記録（${rs.length}件）</summary><div class="dbody">
       <div class="delbar"><label class="chk"><input type="checkbox" id="selAll"> すべて選ぶ</label><span class="muted" id="selN" style="font-size:13px">0件選択中</span>
         <button class="btn sm warn" id="delSel" disabled>選んだ記録を削除</button><button class="btn sm" id="delShown">表示中の${rs.length}件をすべて削除</button></div>
-      <div class="tblwrap"><table class="rtab"><thead><tr><th><span class="vh">選択</span></th><th>日時</th><th>受験者</th><th>回</th><th>範囲</th>${SKL.map(([k,l])=>`<th>${l}</th>`).join("")}<th></th></tr></thead><tbody>
-      ${rs.slice().reverse().map(r=>`<tr><td><input type="checkbox" class="rsel" value="${r.id}" aria-label="${dt(r.at)}の記録を選ぶ"></td><td>${dt(r.at)}</td><td>${esc(r.name||"—")}</td><td>${esc(r.title)}</td><td>${r.scope==="all"?"4技能":esc((SCOPES.find(x=>x[0]===r.scope)||[0,""])[1])}${r.aborted?"（中止）":""}</td>
-        ${SKL.map(([k])=>{const v=r.sk[k];return`<td class="${v&&v[0]/v[1]>=goal?"ok":""}">${v?`${pct(v[0]/v[1])}%<small>${Number.isInteger(v[0])?v[0]:v[0].toFixed(1)}/${v[1]}${r.src&&r.src[k]?" "+r.src[k]:""}</small>`:"—"}</td>`}).join("")}
+      <div class="tblwrap"><table class="rtab"><thead><tr><th><span class="vh">選択</span></th><th>日時</th><th>受験者</th><th>回</th><th>範囲</th>${SKL.filter(([k])=>!lowG||k==="L"||k==="R").map(([k,l])=>`<th>${l}</th>`).join("")}<th></th></tr></thead><tbody>
+      ${rs.slice().reverse().map(r=>`<tr><td><input type="checkbox" class="rsel" value="${r.id}" aria-label="${dt(r.at)}の記録を選ぶ"></td><td>${dt(r.at)}</td><td>${esc(r.name||"—")}</td><td>${esc(r.title)}</td><td>${r.scope==="all"?(EX[r.ex]&&!full4(EX[r.ex])?"2技能":"4技能"):esc((SCOPES.find(x=>x[0]===r.scope)||[0,""])[1])}${r.aborted?"（中止）":""}</td>
+        ${SKL.filter(([k])=>!lowG||k==="L"||k==="R").map(([k])=>{const v=r.sk[k];return`<td class="${v&&v[0]/v[1]>=goal?"ok":""}">${v?`${pct(v[0]/v[1])}%<small>${Number.isInteger(v[0])?v[0]:v[0].toFixed(1)}/${v[1]}${r.src&&r.src[k]?" "+r.src[k]:""}</small>`:"—"}</td>`}).join("")}
         <td><button class="btn sm" data-rdel="${r.id}">削除</button></td></tr>`).join("")}</tbody></table></div></div></details>`
     :`<p>まだ記録がありません。試験を受けて結果画面まで進むと、ここに記録されます。</p>`}
     <p class="muted" style="font-size:12px">記録はこの端末のブラウザの中だけに保存されます。</p>
@@ -798,7 +804,7 @@ function pgHomeHTML(){
   const all=pgAll(),ks=Object.keys(all).filter(k=>EX[all[k].ex]).sort((a,b)=>all[b].at-all[a].at);
   if(!ks.length)return"";
   return`<div class="resume"><b>途中で保存した試験があります</b>
-    ${ks.map(k=>{const p=all[k],g=EX[p.ex];return`<div class="resrow"><div><b>${esc(g.label)}　${esc(g.title)}　${p.scope==="all"?"4技能":esc((SCOPES.find(x=>x[0]===p.scope)||[0,""])[1])}</b>${p.name?`　<span>${esc(p.name)}</span>`:""}
+    ${ks.map(k=>{const p=all[k],g=EX[p.ex];return`<div class="resrow"><div><b>${esc(g.label)}　${esc(g.title)}　${p.scope==="all"?(full4(g)?"4技能":"2技能"):esc((SCOPES.find(x=>x[0]===p.scope)||[0,""])[1])}</b>${p.name?`　<span>${esc(p.name)}</span>`:""}
       <div class="muted" style="font-size:12.5px">${dt(p.at)} に保存　${esc(pgDesc(p))}</div></div>
       <div class="row" style="gap:6px"><button class="btn primary sm" data-resume="${k}">続きから再開</button><button class="btn sm" data-pgdel="${k}">破棄</button></div></div>`}).join("")}</div>`;
 }
@@ -820,15 +826,16 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.paused)resume()})
 
 /* ===================== ホーム ===================== */
 let audioOK=null;
+const testFile=()=>hasSp()?G().speak.model:(Object.values(G().listen_parts||{})[0]||{}).expl||G().listen[0].f;
 function checkAudio(){
   audioOK=null;const a=new Audio();a.preload="metadata";
   a.onloadedmetadata=()=>{audioOK=true;const m=$("#amsg");if(m)m.innerHTML="音源ファイルを読み込めました。"};
   a.onerror=()=>{audioOK=false;const m=$("#amsg");if(m)m.innerHTML=FS.mode==="url"?`<b style="color:var(--ng)">音源ファイルが見つかりません。</b>このHTMLファイルを「過去問」フォルダ（英検3級〜英検準1級のフォルダがある場所）に置いて開いてください。`:FS.mode==="files"?(FS.aud[G().id]||FS.audKeys.has(G().id)?`<b style="color:var(--ng)">音源を再生できません。</b>「音源フォルダを選ぶ」から選び直してください。`:"この回の音源をまだ読み込んでいません（上の「音源フォルダを選ぶ」）。"):`<b style="color:var(--ng)">音源ファイルが見つかりません。</b>選んだフォルダの中に、この級の音源フォルダがあるか確認してください。`};
-  urlFor(G().speak.model).then(u=>a.src=u).catch(()=>a.onerror());
+  urlFor(testFile()).then(u=>a.src=u).catch(()=>a.onerror());
 }
 function home(){
   S.sec=null;head(null);tool(null);chrome();
-  const g=G(),t=g.times;
+  const g=G(),t=g.times;if(!scopesFor(g).some(x=>x[0]===S.scope))S.scope="all";
   const timeSel=S.scope==="all"||S.scope==="read"||S.scope==="write";
   main.innerHTML=`<section class="panel stack">
     <h1>英検S-CBT 模擬試験（過去問・本番音源）</h1>
@@ -839,12 +846,13 @@ function home(){
     <div class="stack" style="gap:6px"><span class="muted" style="font-size:13px" id="elab">年度・回</span>
       <div class="grades" role="radiogroup" aria-labelledby="elab">${exOf(S.grade).map(id=>`<button class="gbtn" role="radio" aria-checked="${S.ex===id}" data-e="${id}"><b>${EX[id].title}</b><span>${id===exOf(S.grade)[0]?"最新":"&nbsp;"}</span></button>`).join("")}</div></div>
     <div class="stack" style="gap:6px"><span class="muted" style="font-size:13px" id="slab">受験する範囲</span>
-      <div class="scopes" role="radiogroup" aria-labelledby="slab">${SCOPES.map(([k,l,d])=>`<button class="gbtn" role="radio" aria-checked="${S.scope===k}" data-s="${k}"><b>${l}</b><span>${d}</span></button>`).join("")}</div></div>
+      <div class="scopes" role="radiogroup" aria-labelledby="slab">${scopesFor(g).map(([k,l,d])=>`<button class="gbtn" role="radio" aria-checked="${S.scope===k}" data-s="${k}"><b>${l}</b><span>${d}</span></button>`).join("")}</div></div>
     <div class="flow" ${S.scope==="all"?"":"hidden"}>
-      <div><i>1</i><b>スピーキング</b><span>問題カード${g.speak.card}。本番音源の指示で進行し、準備時間のあと録音が自動で始まります</span></div>
-      <div><i>2</i><b>リスニング</b><span>全${LQ().length}問。解答時間が終わると自動で次の問題へ。戻れません</span></div>
-      <div><i>3</i><b>リーディング・ライティング</b><span>全${g.read.length+g.write.length}問。2つで1つの制限時間（${t.rw}分）</span></div>
+      ${hasSp(g)?`<div><i>1</i><b>スピーキング</b><span>問題カード${g.speak.card}。本番音源の指示で進行し、準備時間のあと録音が自動で始まります</span></div>`:""}
+      <div><i>${hasSp(g)?2:1}</i><b>リスニング</b><span>全${LQ().length}問${g.ltime?`（約${g.ltime}分）`:""}。解答時間が終わると自動で次の問題へ。戻れません</span></div>
+      <div><i>${hasSp(g)?3:2}</i><b>${hasWr(g)?"リーディング・ライティング":"リーディング"}</b><span>全${g.read.length+g.write.length}問。${hasWr(g)?"2つで1つの":""}制限時間（${t.rw}分）</span></div>
     </div>
+    ${hasSp(g)?"":`<p class="note">${g.label}のS-CBTは、リスニング・リーディングのあとにスピーキング（録音形式）を受けます。過去問集にはスピーキングの回ごとの問題がないため、この模擬試験はリスニングとリーディングです。</p>`}
     <div class="grid2">
       <label class="f" for="nm">受験者名（任意）<input type="text" id="nm" value="${esc(S.name)}" autocomplete="off"></label>
       ${timeSel?`<label class="f" for="md">制限時間
@@ -858,15 +866,15 @@ function home(){
       <div class="row"><button class="btn" id="check">テスト音声を再生</button><span class="muted" id="amsg" style="font-size:13px">確認中…</span></div></div>
     ${FS.mode!=="url"?`<p class="muted" style="font-size:13px">${FS.mode==="files"?"問題データ：読み込み済み":"読み込んだフォルダ："+esc(FS.name)}　<button class="btn sm" id="repick">${FS.mode==="files"?"読み込み方法を変える":"フォルダを選び直す"}</button></p>`:""}
     <p class="note">出典：${g.src}　${g.title}。${g.key==="3"?"3級のライティングは2024年度から加わったEメール問題（英検協会の公表例）を含めています。":""}</p>
-    <p class="note" ${S.scope==="all"||S.scope==="speak"?"":"hidden"}>スピーキングは本番と同じく、マイクが赤くなっている間の声を録音します。録音は結果画面と「録音の振り返り」で聞き直せます（このブラウザの中だけに保存）。試験中は右上の「中止」でいつでも一時停止・中止できます。</p>
-    <div class="row"><button class="btn primary" id="start">${g.label}（${g.title}）${S.scope==="all"?"の試験":"・"+SCOPES.find(x=>x[0]===S.scope)[1]}を開始する</button><button class="btn" id="recsBtn">録音の振り返り</button><button class="btn" id="resBtn">結果の記録・合格ライン</button></div>
+    <p class="note" ${(S.scope==="all"&&hasSp(g))||S.scope==="speak"?"":"hidden"}>スピーキングは本番と同じく、マイクが赤くなっている間の声を録音します。録音は結果画面と「録音の振り返り」で聞き直せます（このブラウザの中だけに保存）。試験中は右上の「中止」でいつでも一時停止・中止できます。</p>
+    <div class="row"><button class="btn primary" id="start">${g.label}（${g.title}）${S.scope==="all"?"の試験":"・"+scopeName(S.scope)}を開始する</button><button class="btn" id="recsBtn">録音の振り返り</button><button class="btn" id="resBtn">結果の記録・合格ライン</button></div>
   </section>`;
-  main.querySelectorAll(".gbtn[data-g]").forEach(b=>b.onclick=()=>{S.grade=b.dataset.g;S.ex=exOf(S.grade)[0];home()});
+  main.querySelectorAll(".gbtn[data-g]").forEach(b=>b.onclick=()=>{S.grade=b.dataset.g;S.ex=exOf(S.grade)[0];if(!scopesFor().some(x=>x[0]===S.scope))S.scope="all";home()});
   main.querySelectorAll(".gbtn[data-e]").forEach(b=>b.onclick=()=>{S.ex=b.dataset.e;home()});
   main.querySelectorAll(".gbtn[data-s]").forEach(b=>b.onclick=()=>{S.scope=b.dataset.s;home()});
   $("#nm").oninput=e=>{S.name=e.target.value;chrome()};
   if($("#md"))$("#md").onchange=e=>S.mode=e.target.value;
-  if($("#check"))$("#check").onclick=()=>{play(G().speak.model,{onTime:t=>{if(t>6)stopAudio()},onErr:()=>{$("#amsg").innerHTML=`<b style="color:var(--ng)">再生できませんでした。</b>音源フォルダの場所を確認してください。`}})};
+  if($("#check"))$("#check").onclick=()=>{play(testFile(),{onTime:t=>{if(t>6)stopAudio()},onErr:()=>{$("#amsg").innerHTML=`<b style="color:var(--ng)">再生できませんでした。</b>音源フォルダの場所を確認してください。`}})};
   $("#start").onclick=()=>{stopAudio();resetAll();go("intro",{sec:firstSec()})};
   $("#recsBtn").onclick=()=>{stopAudio();go("recs")};
   main.querySelectorAll("[data-resume]").forEach(b=>b.onclick=()=>resumeProgress(b.dataset.resume));
@@ -886,11 +894,11 @@ function introLines(){
   const g=G();
   if(S.sec==="speak")return["本番の音源で、面接委員が英語で指示や質問をします。",`${g.speak.introLine||`問題カード${g.speak.card}のパッセージを20秒間黙読したあと、音読します。続いて質問No.1〜No.${g.speak.qs.length}に答えます。`}`,"マイクのアイコンが<b>赤色</b>になっている間が解答時間で、その間のあなたの声を録音します。赤くなる前に話し始めないでください。","途中で中断するときは、右上の「中止」から「一時保存してトップに戻る」を選ぶと、あとで続きから再開できます。","解答時間が終わると自動で次に進みます。質問を聞き逃したときは「もう一度聞く」を押せますが、本番では評価に影響する場合があります。"];
   if(S.sec==="listen")return[`全${LQ().length}問、第1部〜第${Object.keys(g.listen_parts).length}部です。各部の最初に説明の音声が流れます（「説明をとばす」で省略できます）。`,"解答時間が終わると自動で次の問題に進み、前の問題には戻れません。","選択肢が放送される問題は、画面には番号だけが表示されます。"];
-  const both=S.scope==="all";
+  const both=S.scope==="all"&&hasWr();
   return[S.mode==="free"?"制限時間はありません。経過時間が表示されます。":`制限時間は<b>${both?"リーディングとライティング合わせて":""}${limitMin()}分</b>です。${both?"時間配分は自由です。":""}`,
-    ...(S.scope!=="write"?[`リーディングは全${g.read.length}問です。`]:[]),...(S.scope!=="read"?[g.writeDesc]:[]),
+    ...(S.scope!=="write"?[`リーディングは全${g.read.length}問です。`]:[]),...(S.scope!=="read"&&hasWr()?[g.writeDesc]:[]),
     "「問題一覧」から、どの問題にも移動できます。後で確認したい問題には「⚑ 見直し」、答えに自信がない問題には「？ 自信なし」の印をつけられます（問題一覧の「＋ 印」でもつけられます）。印は答え合わせのときにも表示されます。",
-    ...(S.scope!=="read"?["ライティングはキーボードで入力します。スペルチェック機能はありません。"]:[]),
+    ...(S.scope!=="read"&&hasWr()?["ライティングはキーボードで入力します。スペルチェック機能はありません。"]:[]),
     "すべて終わったら、問題一覧の「解答を終了する」を押してください。"+(S.mode==="free"?"":"時間になると自動で終了します。")];
 }
 function intro(){
@@ -1099,8 +1107,8 @@ function rw(){
   $("#nx").onclick=()=>{if(S.i<R.length-1)S.i++;else S.ov=true;rw();window.scrollTo(0,0)};
   if(!tick)rwTimer();
 }
-function passageHTML(key){
-  const p=G().pas[key];
+function passageHTML(key,ja){
+  const p=G().pas[key];if(ja===true&&p.ja)return passageHTML(key)+`<details class="inner"><summary>和訳を表示</summary><div class="dbody"><p style="font-size:14px;line-height:1.9">${p.ja}</p></div></details>`;
   let h=`<div class="passage">${p.head?`<div class="mail-h">${p.head}</div>`:""}${p.title?`<h4>${p.title}</h4>`:""}<p class="en" style="font-size:16px">${p.body}</p>${p.notes?`<p class="pnotes">${p.notes}</p>`:""}</div>`;
   for(const n of [2,3])if(p["body"+n])h+=`<div class="passage" style="margin-top:10px"><div class="mail-h">${p["head"+n]}</div><p class="en" style="font-size:16px">${p["body"+n]}</p></div>`;
   return h;
@@ -1207,7 +1215,7 @@ function result(){
   ${inS("read")?`<details ${S.scope==="read"?"open":""}><summary>リーディング：答え合わせ（和訳つき）</summary><div class="dbody">${mkBar("r")}
     ${g.read.map((it,k)=>`<div class="rv" ${S.mk["r"+k]?`data-mk="${S.mk["r"+k]}"`:""}><div class="row">${mark(S.ra[k]===it.ans)}<b>大問${it.p} ${qno(k)}</b>${mkTag("r"+k)}<span class="muted" style="font-size:13px">あなたの解答：${S.ra[k]==null?"未解答":S.ra[k]+1}　正解：${it.ans+1}</span></div>
       <p class="en" style="font-size:15px">${it.blank?`本文の空所 (${it.blank})`:it.q}${it.qj?`<span class="qja">${it.qj}</span>`:""}</p>${olist(it.o,it.oj,it.ans)}</div>`).join("")}
-    <details class="inner"><summary>本文を表示</summary><div class="dbody">${Object.keys(g.pas).map(passageHTML).join("")}</div></details>
+    <details class="inner"><summary>本文を表示</summary><div class="dbody">${Object.keys(g.pas).map(k=>passageHTML(k,true)).join("")}</div></details>
   </div></details>`:""}
   ${inS("write")?`<details ${S.started.rw?"open":""}><summary>ライティング：あなたの解答と解答例</summary><div class="dbody">
     ${g.write.map((w,k)=>`<div class="rv"><b>${w.label}</b>${mkTag("w"+k)}<div class="passage"><p class="en" style="font-size:14px">${w.prompt}</p></div>
